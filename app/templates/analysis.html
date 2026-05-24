@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <h1>AI 分析助手</h1>
+    <p>面向运营后台的智能分析工作台。只回答平台运营问题，不执行写操作。</p>
+  </div>
+  <div class="hero-note">
+    <span class="context-chip">只读模式</span>
+    <span class="context-chip">运营领域问答</span>
+    <span class="context-chip">规则分析 + 大模型摘要</span>
+  </div>
+</section>
+
+<section class="context-strip">
+  <article class="context-card">
+    <span class="context-label">当前订单总量</span>
+    <strong>{{ analysis_context.total_orders }}</strong>
+  </article>
+  <article class="context-card">
+    <span class="context-label">待接单</span>
+    <strong>{{ analysis_context.pending_orders }}</strong>
+  </article>
+  <article class="context-card">
+    <span class="context-label">活跃骑手</span>
+    <strong>{{ analysis_context.active_riders }}</strong>
+  </article>
+  <article class="context-card">
+    <span class="context-label">开放投诉</span>
+    <strong>{{ analysis_context.open_complaints }}</strong>
+  </article>
+  <article class="context-card emphasis">
+    <span class="context-label">高优先级预警</span>
+    <strong>{{ analysis_context.high_alert_count }}</strong>
+    <small>中优先级 {{ analysis_context.medium_alert_count }}</small>
+  </article>
+</section>
+
+<section class="grid two">
+  <div class="card">
+    <div class="section-head">
+      <h2>预设问题</h2>
+      <p>按运营主题快速发起分析</p>
+    </div>
+    <div class="preset-groups">
+      {% for group in preset_groups %}
+      <section class="preset-group">
+        <div class="preset-group-head">
+          <h3>{{ group.title }}</h3>
+          <span>{{ group.hint }}</span>
+        </div>
+        <div class="preset-list">
+          {% for preset in group.questions %}
+          <button class="preset" onclick="askPreset('{{ preset }}')">{{ preset }}</button>
+          {% endfor %}
+        </div>
+      </section>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="section-head">
+      <h2>自由提问</h2>
+      <p>建议围绕趋势、风险、效率、投诉和建议动作提问</p>
+    </div>
+    <form id="analysis-form">
+      <textarea id="question" placeholder="例如：当前最需要关注的运营风险是什么？"></textarea>
+      <div class="question-hints">
+        <span>建议问题边界：订单、骑手、投诉、风险、建议</span>
+        <span>当前不会执行任何业务写操作</span>
+      </div>
+      <button type="submit">生成分析</button>
+    </form>
+  </div>
+</section>
+
+<section class="card result-card">
+  <div class="section-head">
+    <h2>分析结果</h2>
+    <p>AI 将结合当前运营数据生成结论、依据和行动建议</p>
+  </div>
+  <div id="analysis-result" class="analysis-result">
+    <div class="result-empty">
+      <div class="result-empty-mark">AI</div>
+      <div>
+        <h3>等待发起分析</h3>
+        <p>选择预设问题或输入运营分析问题后，这里会生成结构化分析报告。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+const resultEl = document.getElementById('analysis-result');
+const form = document.getElementById('analysis-form');
+const questionInput = document.getElementById('question');
+let loadingTicker = null;
+
+const metricLabels = {
+  today_orders: '今日订单',
+  last_7d_orders: '近 7 日订单',
+  pending_orders: '待接单',
+  delivering_orders: '配送中',
+  completed_orders: '已完成',
+  abnormal_orders: '异常订单',
+  total_orders: '累计订单',
+  gross_revenue: '累计收入',
+  active_riders: '活跃骑手',
+  available_riders: '可接单骑手',
+  total_riders: '骑手总数',
+  avg_success_rate: '平均成功率',
+  avg_rating: '平均评分',
+  total_complaints: '累计投诉',
+  open_complaints: '开放投诉',
+  complaint_rate: '投诉率',
+  completion_rate: '完成率',
+  overtime_rate: '超时率'
+};
+
+const percentageKeys = new Set(['complaint_rate', 'completion_rate', 'overtime_rate', 'avg_success_rate']);
+const currencyKeys = new Set(['gross_revenue']);
+
+function formatMetricValue(key, value) {
+  if (value === null || value === undefined) {
+    return '-';
+  }
+  if (currencyKeys.has(key)) {
+    return `¥${Number(value).toFixed(2)}`;
+  }
+  if (percentageKeys.has(key)) {
+    return `${Number(value).toFixed(2)}%`;
+  }
+  if (key === 'avg_rating') {
+    return `${Number(value).toFixed(2)} / 5`;
+  }
+  return value;
+}
+
+function buildMetricCards(metrics) {
+  const entries = Object.entries(metrics || {}).slice(0, 8);
+  if (!entries.length) {
+    return '<div class="result-muted">本次分析没有额外的结构化指标。</div>';
+  }
+  return `
+    <div class="result-metrics-grid">
+      ${entries.map(([key, value]) => `
+        <div class="result-metric-card">
+          <span>${metricLabels[key] || key}</span>
+          <strong>${formatMetricValue(key, value)}</strong>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function startLoadingState() {
+  const steps = [
+    '正在汇总订单、骑手与投诉数据...',
+    '正在识别当前最值得关注的运营风险...',
+    '正在生成结论与建议动作...'
+  ];
+  let index = 0;
+  resultEl.innerHTML = `
+    <div class="result-loading">
+      <div class="result-loading-mark">AI</div>
+      <div>
+        <h3>分析中</h3>
+        <p id="loading-copy">${steps[0]}</p>
+      </div>
+    </div>
+  `;
+  const loadingCopy = document.getElementById('loading-copy');
+  loadingTicker = window.setInterval(() => {
+    index = (index + 1) % steps.length;
+    loadingCopy.textContent = steps[index];
+  }, 1400);
+}
+
+function stopLoadingState() {
+  if (loadingTicker) {
+    window.clearInterval(loadingTicker);
+    loadingTicker = null;
+  }
+}
+
+function renderResult(data) {
+  stopLoadingState();
+  const insights = (data.insights || []).map(x => `<li>${x}</li>`).join('');
+  const suggestions = (data.suggestions || []).map(x => `<li>${x}</li>`).join('');
+  resultEl.innerHTML = `
+    <div class="result-report">
+      <div class="result-header">
+        <span class="result-intent">${data.intent || 'analysis'}</span>
+        <h3>${data.summary}</h3>
+      </div>
+      <div class="result-question">问题：${data.question}</div>
+      <section class="result-block">
+        <h4>分析依据</h4>
+        ${buildMetricCards(data.metrics || {})}
+      </section>
+      <div class="grid two compact">
+        <section class="result-block">
+          <h4>发现的问题</h4>
+          <ul class="list">${insights}</ul>
+        </section>
+        <section class="result-block">
+          <h4>建议动作</h4>
+          <ul class="list">${suggestions}</ul>
+        </section>
+      </div>
+    </div>
+  `;
+}
+
+async function submitQuestion(question) {
+  startLoadingState();
+  const response = await fetch('/api/analysis/query', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question })
+  });
+  if (!response.ok) {
+    stopLoadingState();
+    resultEl.innerHTML = `
+      <div class="result-error">
+        <h3>分析失败</h3>
+        <p>当前请求未能返回有效结果，请稍后重试或检查模型配置。</p>
+      </div>
+    `;
+    return;
+  }
+  const data = await response.json();
+  renderResult(data);
+}
+
+function askPreset(question) {
+  questionInput.value = question;
+  submitQuestion(question);
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const question = questionInput.value.trim();
+  if (!question) {
+    return;
+  }
+  await submitQuestion(question);
+});
+
+window.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+    const question = questionInput.value.trim();
+    if (question) {
+      submitQuestion(question);
+    }
+  }
+});
+</script>
+{% endblock %}

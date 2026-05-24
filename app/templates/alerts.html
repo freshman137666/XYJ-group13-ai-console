@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>风险预警中心</h1>
+  <p>聚焦订单、骑手、投诉三类核心运营异常。</p>
+</section>
+
+<section class="alerts">
+  {% for alert in alerts %}
+  <article class="card alert {{ alert.level }}">
+    <div class="alert-head">
+      <span class="badge">{{ alert.type }}</span>
+      <span class="badge level">{{ alert.level }}</span>
+    </div>
+    <h2>{{ alert.title }}</h2>
+    <p>{{ alert.reason }}</p>
+    <div class="metric-pills">
+      {% for key, value in alert.metrics.items() %}
+      <div class="metric-pill">
+        <span class="metric-key">{{ key }}</span>
+        <strong class="metric-value">{{ value }}</strong>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="suggestion">{{ alert.suggestion }}</div>
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}

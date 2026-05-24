@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>XYJ AI Console</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">AI</div>
+        <div>
+          <div class="brand-title">XYJ 智能后台</div>
+          <div class="brand-subtitle">运营分析中台</div>
+        </div>
+      </div>
+      <nav class="nav">
+        <a class="{{ 'active' if page == 'dashboard' else '' }}" href="/">运营总览</a>
+        <a class="{{ 'active' if page == 'alerts' else '' }}" href="/alerts">风险预警</a>
+        <a class="{{ 'active' if page == 'analysis' else '' }}" href="/analysis">AI 分析助手</a>
+      </nav>
+    </aside>
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

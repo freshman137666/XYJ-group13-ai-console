@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>运营总览</h1>
+  <p>{{ overview.summary }}</p>
+</section>
+
+<section class="cards">
+  <div class="card metric"><span>今日订单</span><strong>{{ overview.metrics.today_orders }}</strong></div>
+  <div class="card metric"><span>待接单</span><strong>{{ overview.metrics.pending_orders }}</strong></div>
+  <div class="card metric"><span>活跃骑手</span><strong>{{ overview.metrics.active_riders }}</strong></div>
+  <div class="card metric"><span>投诉率</span><strong>{{ overview.metrics.complaint_rate }}%</strong></div>
+</section>
+
+<section class="grid two">
+  <div class="card">
+    <h2>近 7 日订单趋势</h2>
+    {% if overview.charts.order_trend | sum(attribute='orders') == 0 %}
+    <div class="empty-chart">
+      <div class="empty-chart-mark">0</div>
+      <p>当前暂无订单趋势数据，接入真实业务后这里会展示近 7 日订单变化。</p>
+    </div>
+    {% else %}
+    <canvas id="orderTrend"></canvas>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>订单状态分布</h2>
+    {% if overview.charts.status_distribution %}
+    <canvas id="statusChart"></canvas>
+    {% else %}
+    <div class="empty-chart">
+      <div class="empty-chart-mark">-</div>
+      <p>当前暂无订单状态分布数据，后续会自动显示各状态订单占比。</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="grid two">
+  <div class="card">
+    <h2>AI 运营洞察</h2>
+    <ul class="list">
+      {% for item in overview.insights %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <h2>建议动作</h2>
+    <ul class="list">
+      {% for item in overview.suggestions %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<script>
+const orderTrend = {{ overview.charts.order_trend | tojson }};
+const statusDistribution = {{ overview.charts.status_distribution | tojson }};
+
+if (document.getElementById('orderTrend')) {
+  new Chart(document.getElementById('orderTrend'), {
+    type: 'line',
+    data: {
+      labels: orderTrend.map(x => x.day),
+      datasets: [{
+        label: '订单量',
+        data: orderTrend.map(x => x.orders),
+        borderColor: '#1f7a6b',
+        backgroundColor: 'rgba(31, 122, 107, 0.18)',
+        fill: true,
+        tension: 0.35
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+  });
+}
+
+if (document.getElementById('statusChart')) {
+  new Chart(document.getElementById('statusChart'), {
+    type: 'bar',
+    data: {
+      labels: statusDistribution.map(x => x.label),
+      datasets: [{
+        label: '订单数',
+        data: statusDistribution.map(x => x.value),
+        backgroundColor: ['#1f7a6b', '#3d5a80', '#ee6c4d', '#98c1d9', '#e0fbfc', '#6b705c', '#bc4749']
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+  });
+}
+</script>
+{% endblock %}
